@@ -3,6 +3,7 @@ import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { Alert, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import PlaceholderScreen from '../screens/PlaceholderScreen';
+import RegistryScreen from './RegistryScreen';
 
 const Tab = createBottomTabNavigator();
 
@@ -89,7 +90,7 @@ export default function BottomTabs() {
                 }}
             />
 
-            <Tab.Screen name="Registro" component={PlaceholderScreen} />
+            <Tab.Screen name="Registro" component={RegistryScreen} />
             <Tab.Screen name="Studio" component={PlaceholderScreen} />
         </Tab.Navigator>
     );
