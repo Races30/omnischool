@@ -27,7 +27,7 @@ trigger: always_on
 
 ---
 ## FASE 0 — SETUP PROGETTO E NAVIGAZIONE
-**Stato fase:** [ ] Non iniziata | [ ] In corso | [ ] Completata
+**Stato fase:** [ ] Non iniziata | [ ] In corso | [x] Completata
 **Prerequisiti:** nessuno
 
 ### Task 0.1 — Inizializzazione Expo e WatermelonDB
@@ -66,7 +66,7 @@ Esegui l'app. Sullo schermo in basso c'è una tab bar con 4 icone e un FAB centr
 
 ---
 ## FASE 1 — DATABASE SCHEMA E MODELLI
-**Stato fase:** [ ] Non iniziata | [ ] In corso | [ ] Completata
+**Stato fase:** [ ] Non iniziata | [ ] In corso | [x] Completata
 **Prerequisiti:** Fase 0 completata
 
 ### Task 1.1 — Schema WatermelonDB
@@ -102,7 +102,7 @@ In `PlaceholderScreen.tsx`, importa il DB, esegui un comando asincrono `database
 
 ---
 ## FASE 2 — REGISTRO E NUMPAD (MVP)
-**Stato fase:** [ ] Non iniziata | [ ] In corso | [ ] Completata
+**Stato fase:** [ ] Non iniziata | [ ] In corso | [x] Completata
 **Prerequisiti:** Fase 1 completata
 
 ### Task 2.1 — Lista Materie Dinamica

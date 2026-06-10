@@ -5,10 +5,15 @@ import Subject from '../database/models/Subject';
 import SubjectCard from '../components/SubjectCard';
 import withObservables from '@nozbe/with-observables';
 import { Ionicons } from '@expo/vector-icons';
+import { useNavigation } from '@react-navigation/native';
+import { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { RootStackParamList } from '../navigation/RootNavigator';
+
 interface RegistryScreenProps {
     subjects: Subject[];
 }
 function RegistryScreen({ subjects }: RegistryScreenProps) {
+    const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
     const handleAddTestSubjects = async () => {
         try {
             await database.write(async () => {
@@ -75,7 +80,7 @@ function RegistryScreen({ subjects }: RegistryScreenProps) {
                         renderItem={({ item }) => (
                             <SubjectCard
                                 subject={item}
-                                onPress={() => Alert.alert('Dettaglio', `Hai cliccato ${item.name}`)}
+                                onPress={() => navigation.navigate('SubjectDetail', { subjectId: item.id })}
                             />
                         )}
                         contentContainerStyle={styles.listContent}
