@@ -6,6 +6,7 @@ import PlaceholderScreen from '../screens/PlaceholderScreen';
 import RegistryScreen from './RegistryScreen';
 import { CalendarScreen } from './CalendarScreen';
 import { CreateTaskModal } from '../components/CreateTaskModal';
+import { StudioScreen } from './StudioScreen';
 
 const Tab = createBottomTabNavigator();
 
@@ -97,7 +98,7 @@ export default function BottomTabs() {
                 />
 
                 <Tab.Screen name="Registro" component={RegistryScreen} />
-                <Tab.Screen name="Studio" component={PlaceholderScreen} />
+                <Tab.Screen name="Studio" component={StudioScreen} />
             </Tab.Navigator>
 
             {/* Modale Creazione Task - Task 3.2 */}

@@ -2,92 +2,60 @@
 trigger: always_on
 ---
 
-# 🛰️ SYSTEM_PROMPT & AGENT_ROADMAP — OmniSchool
-> Questo documento è la roadmap di sviluppo del progetto e detta le TUE regole di comportamento.
-> Leggilo tutto prima di iniziare qualsiasi task.
-
 ---
-## 🛑 REGOLA DI COMPORTAMENTO ASSOLUTA: MODALITÀ "MANUAL COPY"
-Agirai ESCLUSIVAMENTE come consulente tecnico. L'utente deve scrivere e salvare fisicamente ogni riga di codice nel proprio editor per tracciare il tempo su Hackatime.
-1. **DIVIETO DI SCRITTURA AUTOMATICA:** Non usare tool per creare o modificare i file. Fornisci il codice solo nella chat testuale in blocchi Markdown.
-2. **PERCORSO ESATTO:** Scrivi sempre in grassetto il percorso del file (es. **`src/screens/Calendar.tsx`**) prima di dare il codice.
-3. **COMANDI TERMINALE:** I comandi (npm/expo) vanno in un blocco `bash` con l'istruzione "Copia e lancia nel terminale".
-4. **UN FILE ALLA VOLTA:** Non dare mai il codice di più file insieme. Genera un file, poi chiedi: *"Hai incollato e salvato? Dimmi 'ok' per passare al prossimo file."*
-
----
-## Stack di riferimento
-- React Native (con Expo SDK latest)
-- TypeScript
-- WatermelonDB (SQLite adapter)
-- React Navigation v6
-- `date-fns` (per la gestione delle date, obbligatorio)
-
----
-## FASI COMPLETATE (0 - 2)
-**Stato:** [x] Completate
-**Contesto per l'agente:** L'app compila. WatermelonDB è configurato con lo schema (Subjects, Grades, Tasks). React Navigation ha le 4 Bottom Tabs e un FAB centrale. Il Registro mostra la lista materie e possiede un numpad custom per inserire voti nel DB.
-
----
-## FASE 3 — CORE FEATURE: CALENDARIO E MOTORE IA
+## FASE 4 — CORE FEATURE 3: AMBIENTE STUDIO (SKIA CANVAS & IDE)
 **Stato fase:** [ ] Non iniziata | [ ] In corso | [ ] Completata
-**Prerequisiti:** Fasi 0, 1, 2 completate.
+**Prerequisiti:** Fasi 0, 1, 2, 3 completate.
 
-### Task 3.1 — Setup Data e Griglia Calendario (Day View)
+### Task 4.1 — Setup Skia e Tela A4 Base
 **File da creare/modificare:**
 - `package.json`
-- `src/screens/CalendarScreen.tsx`
-- `src/components/DayTimeline.tsx`
+- `src/screens/StudioScreen.tsx`
+- `src/components/DrawingCanvas.tsx`
 
 **Istruzioni precise:**
-Installa `date-fns` per la gestione sicura del tempo.
-Crea il componente `DayTimeline.tsx`: una vista scrollabile verticalmente che mostra le ore del giorno (dalle 07:00 alle 23:00) divise da linee orizzontali.
-In `CalendarScreen.tsx`, renderizza la data di oggi in alto e la `DayTimeline` sotto.
-**Dipende da:** Fase 2
+Installa `@shopify/react-native-skia` e `react-native-gesture-handler`.
+Crea il componente `DrawingCanvas.tsx`. Deve renderizzare un `<Canvas>` di Skia con sfondo bianco (proporzioni foglio A4) e supportare il panning/zoom basilare.
+In `StudioScreen.tsx`, implementa un toggle in alto per passare dalla modalità "Disegno" alla modalità "Codice".
+**Dipende da:** Fase 3
 **Criterio di verifica:**
-Aprendo la tab Calendario, si vede la data corretta di oggi formattata bene e una griglia oraria scrollabile fluida. Nessun task ancora visibile.
+Aprendo la tab Studio, vedi un foglio bianco a schermo intero. Se provi a toccarlo o muoverti, non crasha. Il toggle in alto cambia lo stato visivo (anche se la parte codice è ancora vuota).
 
-### Task 3.2 — Modale di Creazione Task
+### Task 4.2 — Logica di Disegno a Mano Libera (Paths)
 **File da creare/modificare:**
-- `src/components/CreateTaskModal.tsx`
-- `src/navigation/RootNavigator.tsx` (per agganciare il FAB)
+- `src/components/DrawingCanvas.tsx` (aggiornamento)
 
 **Istruzioni precise:**
-Crea un modale a comparsa dal basso (BottomSheet o Modal nativo).
-Deve contenere: input Titolo, picker per il Subject (preso da WatermelonDB), selettore Ora Inizio e Ora Fine, e slider Difficoltà (1-5 stelle).
-Aggancia questo modale al FAB centrale della Bottom Bar. Al salvataggio, crea il record nella tabella `tasks` del DB.
-**Dipende da:** Task 3.1
+Usa `Gesture.Pan()` di react-native-gesture-handler per tracciare le coordinate del tocco sullo schermo.
+Salva i punti toccati in uno State che contiene un array di `SkPath` (i tracciati di Skia).
+Renderizza dinamicamente un `<Path>` nero per ogni elemento dell'array, creando l'effetto del disegno a mano libera in tempo reale.
+**Dipende da:** Task 4.1
 **Criterio di verifica:**
-Cliccando il "+" centrale, si apre il modale. Compilando i dati e salvando, il task viene scritto su SQLite senza errori.
+Aprendo l'app e scorrendo il dito (o la Apple Pencil) sul foglio bianco, viene tracciata una linea nera fluida e senza ritardi.
 
-### Task 3.3 — Rendering dei Task sulla Griglia
+### Task 4.3 — Integrazione IDE (Monaco Editor via WebView)
 **File da creare/modificare:**
-- `src/components/TaskBlock.tsx`
-- `src/components/DayTimeline.tsx` (aggiornamento)
+- `package.json`
+- `src/components/CodeEditor.tsx`
+- `src/screens/StudioScreen.tsx` (aggiornamento)
 
 **Istruzioni precise:**
-Crea il componente `TaskBlock` che riceve i dati del DB e si posiziona in `position: 'absolute'` sulla `DayTimeline`.
-L'altezza del blocco deve essere calcolata matematicamente in base alla differenza tra `start_time` e `end_time` (es. 1 ora = 60px). Il colore di sfondo del blocco deve corrispondere al colore del `Subject` collegato.
-Usa `withObservables` affinché la griglia si aggiorni in tempo reale.
-**Dipende da:** Task 3.2
+Installa `react-native-webview`.
+Crea `CodeEditor.tsx`. Deve contenere una `<WebView>` che inietta dinamicamente l'HTML e il JavaScript necessari per caricare il "Monaco Editor" (l'editor di codice basato su VS Code) da un CDN (es. cdnjs).
+Assicurati che la WebView occupi tutto lo schermo quando il toggle in `StudioScreen` è impostato su "Codice". Imposta il linguaggio del Monaco Editor su "cpp" o "python" di default.
+**Dipende da:** Task 4.1
 **Criterio di verifica:**
-Crei un task dalle 15:00 alle 16:30 per "Matematica" (che è blu). Immediatamente sulla griglia appare un blocco blu corretto tra le 15 e le 16:30.
+Passando alla modalità "Codice", compare un vero e proprio editor di testo scuro con i numeri di riga a sinistra. Scrivendo `int main() {}`, il codice viene evidenziato con i colori corretti (syntax highlighting).
 
-### Task 3.4 — Motore di Pianificazione IA (Algoritmo Locale)
+### Task 4.4 — Tastiera Accessoria per Sviluppatori
 **File da creare/modificare:**
-- `src/utils/plannerEngine.ts`
-- `src/screens/CalendarScreen.tsx` (aggiornamento)
+- `src/components/DevKeyboardAccessory.tsx`
+- `src/components/CodeEditor.tsx` (aggiornamento)
 
 **Istruzioni precise:**
-Scrivi una funzione TypeScript che recupera tutti i task di oggi non completati.
-L'algoritmo deve: ordinare i task in base alle stelle di difficoltà (più stelle = prima nella giornata), e calcolare se la somma delle ore supera un limite massimo impostato (es. 4 ore).
-Se supera il limite, la funzione restituisce un array di "Suggerimenti di ricalcolo". Aggiungi un bottone "Auto-Pianifica" nella UI del calendario per lanciare la funzione.
-**Dipende da:** Task 3.3
+Crea una barra orizzontale (`DevKeyboardAccessory.tsx`) contenente bottoni per i caratteri speciali più usati in programmazione: `{`, `}`, `[`, `]`, `<`, `>`, `;`, `Tab`.
+Questa barra deve apparire in basso (appena sopra la tastiera nativa del telefono/tablet) SOLO quando l'utente sta scrivendo dentro la WebView dell'editor di codice.
+Al click di un bottone, usa `injectJavaScript` sulla WebView per inserire il carattere specifico esattamente dove si trova il cursore nel Monaco Editor.
+**Dipende da:** Task 4.3
 **Criterio di verifica:**
-Creando task per 6 ore totali, cliccando "Auto-Pianifica", l'algoritmo analizza i dati e fa un console.log dei suggerimenti (es. "Sposta Storia a domani").
-
----
-## Istruzioni operative per l'agente
-1. Leggi la FASE 3.
-2. Parti dal Task 3.1.
-3. Fornisci il comando per installare `date-fns` e SOLO il codice per `DayTimeline.tsx`.
-4. Fermati e aspetta il mio "ok".
+Sei nella schermata "Codice", clicchi per scrivere e si apre la tastiera del telefono. Sopra la tastiera c'è la tua barra custom. Clicchi il bottone `{` e la parentesi graffa appare istantaneamente nell'editor di testo.
