@@ -3,59 +3,62 @@ trigger: always_on
 ---
 
 ---
-## FASE 4 — CORE FEATURE 3: AMBIENTE STUDIO (SKIA CANVAS & IDE)
+## FASE 5 — BACKEND E SINCRONIZZAZIONE (API & WI-FI)
 **Stato fase:** [ ] Non iniziata | [ ] In corso | [ ] Completata
-**Prerequisiti:** Fasi 0, 1, 2, 3 completate.
+**Prerequisiti:** Fasi 0, 1, 2, 3, 4 completate.
 
-### Task 4.1 — Setup Skia e Tela A4 Base
+### Task 5.1 — Setup Micro-Backend Python (FastAPI) e Scraper
 **File da creare/modificare:**
-- `package.json`
-- `src/screens/StudioScreen.tsx`
-- `src/components/DrawingCanvas.tsx`
+- `backend/requirements.txt`
+- `backend/main.py`
+- `backend/scraper.py`
 
 **Istruzioni precise:**
-Installa `@shopify/react-native-skia` e `react-native-gesture-handler`.
-Crea il componente `DrawingCanvas.tsx`. Deve renderizzare un `<Canvas>` di Skia con sfondo bianco (proporzioni foglio A4) e supportare il panning/zoom basilare.
-In `StudioScreen.tsx`, implementa un toggle in alto per passare dalla modalità "Disegno" alla modalità "Codice".
-**Dipende da:** Fase 3
+Esci dalla cartella di React Native e crea una nuova cartella `backend`.
+Installa `fastapi`, `uvicorn` e `beautifulsoup4` (o simili per lo scraping).
+In `main.py`, configura il server base FastAPI.
+In `scraper.py`, scrivi la logica isolata per lo scraper del registro elettronico (Classeviva). Implementa un costrutto `try-except` aggressivo: se l'HTML cambia, il server DEVE restituire un JSON pulito `{ "error": true, "code": "PARSING_ERROR", "data": [] }` senza mai andare in crash.
+**Dipende da:** Fase 2
 **Criterio di verifica:**
-Aprendo la tab Studio, vedi un foglio bianco a schermo intero. Se provi a toccarlo o muoverti, non crasha. Il toggle in alto cambia lo stato visivo (anche se la parte codice è ancora vuota).
+Avviando il server con `uvicorn main:app --reload` e chiamando l'endpoint `/api/sync/classeviva` dal browser, viene restituito il JSON di risposta corretto (anche con dati fittizi o un errore formattato).
 
-### Task 4.2 — Logica di Disegno a Mano Libera (Paths)
+### Task 5.2 — Integrazione React Native API e Sync Calendario
 **File da creare/modificare:**
-- `src/components/DrawingCanvas.tsx` (aggiornamento)
+- `src/services/apiClient.ts`
+- `src/screens/CalendarScreen.tsx` (aggiornamento)
 
 **Istruzioni precise:**
-Usa `Gesture.Pan()` di react-native-gesture-handler per tracciare le coordinate del tocco sullo schermo.
-Salva i punti toccati in uno State che contiene un array di `SkPath` (i tracciati di Skia).
-Renderizza dinamicamente un `<Path>` nero per ogni elemento dell'array, creando l'effetto del disegno a mano libera in tempo reale.
-**Dipende da:** Task 4.1
+Crea `apiClient.ts` per gestire le chiamate di rete `fetch` verso il backend Python. Aggiungi la gestione del timeout lato client.
+Nel Calendario, aggiungi un bottone "Sincronizza Variazioni". Al click, chiama l'API Python, ricevi il JSON e aggiorna le tabelle `subjects` e `tasks` su WatermelonDB in base alle variazioni d'orario.
+**Dipende da:** Task 5.1
 **Criterio di verifica:**
-Aprendo l'app e scorrendo il dito (o la Apple Pencil) sul foglio bianco, viene tracciata una linea nera fluida e senza ritardi.
+Cliccando "Sincronizza Variazioni" nell'app, parte una richiesta di rete al server Python locale, l'app riceve i dati e la griglia del calendario si aggiorna da sola.
 
-### Task 4.3 — Integrazione IDE (Monaco Editor via WebView)
+### Task 5.3 — Kill Switch Esecuzione Codice (Backend)
 **File da creare/modificare:**
-- `package.json`
-- `src/components/CodeEditor.tsx`
-- `src/screens/StudioScreen.tsx` (aggiornamento)
-
-**Istruzioni precise:**
-Installa `react-native-webview`.
-Crea `CodeEditor.tsx`. Deve contenere una `<WebView>` che inietta dinamicamente l'HTML e il JavaScript necessari per caricare il "Monaco Editor" (l'editor di codice basato su VS Code) da un CDN (es. cdnjs).
-Assicurati che la WebView occupi tutto lo schermo quando il toggle in `StudioScreen` è impostato su "Codice". Imposta il linguaggio del Monaco Editor su "cpp" o "python" di default.
-**Dipende da:** Task 4.1
-**Criterio di verifica:**
-Passando alla modalità "Codice", compare un vero e proprio editor di testo scuro con i numeri di riga a sinistra. Scrivendo `int main() {}`, il codice viene evidenziato con i colori corretti (syntax highlighting).
-
-### Task 4.4 — Tastiera Accessoria per Sviluppatori
-**File da creare/modificare:**
-- `src/components/DevKeyboardAccessory.tsx`
+- `backend/compiler.py`
+- `backend/main.py` (aggiornamento)
 - `src/components/CodeEditor.tsx` (aggiornamento)
 
 **Istruzioni precise:**
-Crea una barra orizzontale (`DevKeyboardAccessory.tsx`) contenente bottoni per i caratteri speciali più usati in programmazione: `{`, `}`, `[`, `]`, `<`, `>`, `;`, `Tab`.
-Questa barra deve apparire in basso (appena sopra la tastiera nativa del telefono/tablet) SOLO quando l'utente sta scrivendo dentro la WebView dell'editor di codice.
-Al click di un bottone, usa `injectJavaScript` sulla WebView per inserire il carattere specifico esattamente dove si trova il cursore nel Monaco Editor.
-**Dipende da:** Task 4.3
+Nel backend Python, crea un endpoint `/api/execute` che riceve come payload il codice (Python/C++) scritto nel Monaco Editor.
+Usa il modulo `subprocess` di Python per eseguire lo script in una sandbox locale.
+**Regola d'oro:** Implementa un timeout rigido di 5.0 secondi. Se lo script supera il tempo (es. ciclo `while True:`), il processo viene killato (Kill Switch) e restituisce un errore di timeout all'app.
+Nell'app, collega il tasto "Run" dell'IDE a questo endpoint e mostra l'output in un box sotto l'editor.
+**Dipende da:** Task 4.3 e Task 5.1
 **Criterio di verifica:**
-Sei nella schermata "Codice", clicchi per scrivere e si apre la tastiera del telefono. Sopra la tastiera c'è la tua barra custom. Clicchi il bottone `{` e la parentesi graffa appare istantaneamente nell'editor di testo.
+Scrivi nell'IDE dell'app `while True: pass` (un loop infinito) e premi Run. Dopo 5 secondi esatti, l'app mostra un banner d'errore: "Esecuzione interrotta: Timeout di 5 secondi superato". Il server Python non deve crashare.
+
+### Task 5.4 — Sincronizzazione P2P Locale (Wi-Fi e QR Code)
+**File da creare/modificare:**
+- `package.json`
+- `src/services/p2pSync.ts`
+- `src/screens/SyncScreen.tsx`
+
+**Istruzioni precise:**
+Installa una libreria per WebSocket client/server compatibile con React Native o gestisci il relay tramite il backend locale.
+Crea la schermata `SyncScreen.tsx` con due modalità: "Host" e "Client".
+La modalità Host genera un QR Code contenente l'indirizzo IP locale del dispositivo e la porta. La modalità Client apre la fotocamera, scansiona il QR Code e si connette al WebSocket dell'Host per scambiare i record recenti di WatermelonDB.
+**Dipende da:** Fase 1 (per il database)
+**Criterio di verifica:**
+Avvii l'app sul telefono e sul simulatore PC. Il simulatore genera un QR Code. Il telefono lo scansiona, si connette e fa un `console.log("Connesso al peer: [IP]")`.
