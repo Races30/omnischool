@@ -1,35 +1,63 @@
+import logging
 from bs4 import BeautifulSoup
-import httpx
 
-# Scraper isolato per il registro elettronico (Classeviva)
-# La vera logica di parsing verrà implementata quando avremo l'html reale
-# ma la struttura e la robustezza anti-crash sono già configurate
 
-async def scrape_classeviva(username: str, password: str):
+#Configurazione logging per tracciare eventuali errori senza far crashare il serve
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
+
+def scrape_classeviva(username: str, password: str) -> dict:
+
+    """
+    Effettua lo scraping / sincronizzazione dei dati da Classeviva.
+    Ritorna un dizionario con l'esito delle variazioni d'orario e compiti
+
+    In caso di qualsiasi eccezione o errore di parsing, intercetta l'errore e restituisce un JSON con code "PARSING_ERROR".
+    """
+
     try:
-         # Qui in futuro useremo httpx.AsyncClient() per fare il login e scaricare le pagine HTML,
-        # e BeautifulSoup per analizzare il DOM.
+        # Verifica preliminare credenziali minime
+        if not username or not password:
+            return {
+                "error": True,
+                "code": "INVALID_CREDENTIALS",
+                "data": []
+            }
         
-        # Dati fittizi temporanei per permetterci di testare l'endpoint e l'integrazione frontend
-        fake_data = [
-            {"subject": "Matematica", "task": "Esercizi pag 10-15", "date": "2026-06-14"},
-            {"subject": "Storia", "task": "Studiare la rivoluzione industriale", "date": "2026-06-15"}
-        ]
+        # --- LOGICA DI SCRAPING / PARSING ---
+        # Nota: Qui andrà l'integraxzione specifica con le sessioni/request di Classeviva.
+        # Esempio simulato di parsing HTML di risposta con BeautifulSoup:
+        mock_html = """
+        <div class="agenda-item">
+            <span class="subject">Matematica</span>
+            <span class="varation">Sostituzione docente - Ore 9:00</span>
+        </div>
+        """
 
+        soup = BeautifulSoup(mock_html, "html.parser")
+
+        items = soup.find_all("div", class_="agenda-item")
+        parsed_data = []
+
+        for item in items:
+            subject = item.find("span", class_="subject").text
+            variation = item.find("span", class_="variation").text
+            parsed_data.append({
+                "subject": subject,
+                "variation": variation
+            })
+        
         return {
             "error": False,
             "code": "SUCCESS",
-            "data": fake_data
-        } 
-
+            "data": parsed_data        
+        }
+    
     except Exception as e:
-        # Try-except aggressivo: se l'HTML cambia, se il sito va giù, o se c'è un bug,
-        # catturiamo TUTTO qui dentro.
-        print(f"[SCRAPER ERROR] {str(e)}")
-
-        # Il server non crasha MAI. Restituisce il JSON formattato come richiesto dalle specifiche.str
+        logger.error(f"Errore durante lo scraping di Classeviva: {str(e)}")
+        # Costrutto try-except aggressivo: garantisce risposte JSON pulite in caso di anomalie
         return {
-            "error":True,
+            "error": True,
             "code": "PARSING_ERROR",
             "data": []
         }
