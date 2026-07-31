@@ -4,7 +4,7 @@ import { format } from 'date-fns';
 import { it } from 'date-fns/locale';
 import { DayTimeline } from '../components/DayTimeline';
 import { analyzeTodayWorkload } from '../utils/plannerEngine';
-import { apiClient } from '../services/apiClient';
+import { syncClasseviva } from '../services/apiClient';
 import { database } from '../database';
 import Subject from '../database/models/Subject';
 import Task from '../database/models/Task';
@@ -24,7 +24,7 @@ export const CalendarScreen = () => {
         setIsSyncing(true);
         try {
             // 1. Chiamiamo il nostro server Python locale
-            const response = await apiClient.syncClasseviva('utente', 'password');
+            const response = await syncClasseviva('utente', 'password');
 
             if (response.error) {
                 Alert.alert("Errore Sincronizzazione", "Codice: " + response.code);

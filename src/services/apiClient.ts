@@ -1,42 +1,68 @@
-import { Platform } from 'react-native';
+// Client API per comunicare con il backend Python (FastAPI)
+// Gestisce tutte le chiamate di rete con timeout lato client
 
-// Gestione corretta dell'indirizzo del server locale a seconda dell'emulatore
-const BASE_URL = Platform.OS === 'android' ? 'http://10.0.2.2:8000' : 'http://localhost:8000';
+const BASE_URL = 'http://127.0.0.1:8000';
+const DEFAULT_TIMEOUT_MS = 10000 // 10 secondi di timeout
 
-export const apiClient = {
-    async syncClasseviva(username = 'test', password = 'test') {
-        const controller = new AbortController();
-        // Impostiamo un timeout di 10 secondi per la richiesta
-        const timeoutId = setTimeout(() => controller.abort(), 10000);
+/** 
+ *  Fetch con timeout lato client.
+ * Se il server non risponde entro il tempo limite, la richiesta viene annullata.
+ */
 
-        try {
-            const response = await fetch(`${BASE_URL}/api/sync/classeviva`, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                },
-                body: JSON.stringify({ username, password }),
-                signal: controller.signal
-            });
+async function fetchWithTimeout(
+    url: string,
+    options: RequestInit = {},
+    timeoutMs: number = DEFAULT_TIMEOUT_MS
+): Promise<Response> {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
 
-            clearTimeout(timeoutId);
-
-            if (!response.ok) {
-                throw new Error(`HTTP error! status: ${response.status}`);
-            }
-
-            const data = await response.json();
-            return data; //Ritorna l'oggetto { error, code, data}
-        } catch (error: any) {
-            clearTimeout(timeoutId);
-            console.error('[API Client Error]', error);
-
-            // In caso di errore (timeout o rete), restituiamo un JSON sicuro
-            return {
-                error: true,
-                code: error.name === 'AbortError' ? 'TIMEOUT' : 'NETWORK_ERROR',
-                data: []
-            };
+    try {
+        const response = await fetch(url, {
+            ...options,
+            signal: controller.signal,
+        });
+        return response;
+    } catch (error: any) {
+        if (error.name === 'AbortError') {
+            throw new Error('TIMEOUT: Il server non ha risposto in tempo.');
         }
+        throw error;
+    } finally {
+        clearTimeout(timeoutId);
     }
-};
+}
+
+/**
+ *  Chiama l'endpoint /api/sync/classeviva con le credenziali dell'utente.
+ *  Restituisce sempre un oggetto con { error, code, data }.
+ */
+export async function syncClasseviva(
+    username: string,
+    password: string
+): Promise<{ error: boolean; code: string; data: any[] }> {
+    try {
+        const response = await fetchWithTimeout(
+            `${BASE_URL}/api/sync/classeviva`,
+            {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ username, password }),
+            }
+        );
+
+        if (!response.ok) {
+            return { error: true, code: 'HTTP_ERROR', data: [] };
+        }
+
+        const json = await response.json();
+        return json;
+    } catch (error: any) {
+        console.error('[apiClient] Errore:', error.message);
+        return {
+            error: true,
+            code: error.message.startsWith('TIMEOUT') ? 'TIMEOUT' : 'NETWORK_ERROR',
+            data: [],
+        };
+    }
+}
