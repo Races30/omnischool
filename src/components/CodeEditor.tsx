@@ -130,13 +130,13 @@ export const CodeEditor = () => {
                     const result = await response.json();
 
                     // Mostriamo l'Alert di Errore se andiamo in Timeout
-                    if (result.status === "timeout") {
-                        Alert.alert("Errore di Esecuzione", result.error);
+                    if (result.status === "TIMEOUT") {
+                        Alert.alert("Errore di Esecuzione", result.output);
                     }
 
                     let finalOutput = "";
                     if (result.error) {
-                        finalOutput = result.error;
+                        finalOutput = result.output;
                     } else {
                         finalOutput = result.output;
                     }
