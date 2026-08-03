@@ -1,221 +1,277 @@
-import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, TextInput, Alert, SafeAreaView, ActivityIndicator } from 'react-native';
+import React, { useState, useEffect, useRef } from 'react';
+import {
+    View, Text, StyleSheet, SafeAreaView,
+    TouchableOpacity, ActivityIndicator, Alert
+} from 'react-native';
+import { CameraView, useCameraPermissions } from 'expo-camera';
+import * as Network from 'expo-network';
 import QRCode from 'react-native-qrcode-svg';
-import { Camera, CameraView } from 'expo-camera';
-import { p2pSync } from '../services/p2pSync';
+import { connectToPeer, disconnectPeer, P2PMessage } from '../services/p2pSync';
+
+type Mode = 'select' | 'host' | 'client';
+
 export const SyncScreen = () => {
-    const [mode, setMode] = useState<'IDLE' | 'HOST' | 'CLIENT'>('IDLE');
-    const [hostIp, setHostIp] = useState('192.168.1.100'); // IP locale di default, da modificare
-    const [hasPermission, setHasPermission] = useState<boolean | null>(null);
+    const [mode, setMode] = useState<Mode>('select');
+    const [localIp, setLocalIp] = useState<string>('...');
+    const [status, setStatus] = useState<string>('In attesa...');
+    const [isConnected, setIsConnected] = useState(false);
     const [scanned, setScanned] = useState(false);
-    const [isSyncing, setIsSyncing] = useState(false);
+    const [permission, requestPermission] = useCameraPermissions();
+
+    // Recupera l'IP locale quando l'utente sceglie la modalità Host
     useEffect(() => {
-        const getCameraPermissions = async () => {
-            const { status } = await Camera.requestCameraPermissionsAsync();
-            setHasPermission(status === 'granted');
+        if (mode === 'host') {
+            Network.getIpAddressAsync().then(ip => {
+                setLocalIp(ip);
+                setStatus('QR Code pronto. Attendo connessione client...');
+            });
+        }
+    }, [mode]);
+
+    // Pulizia WebSocket quando si esce dalla schermata
+    useEffect(() => {
+        return () => {
+            disconnectPeer();
         };
-        getCameraPermissions();
     }, []);
-    const handleHostSync = async () => {
-        setIsSyncing(true);
-        try {
-            // Sostituisci localhost con hostIp se sei su dispositivo reale
-            const success = await p2pSync.hostSync(hostIp);
-            if (success) {
-                Alert.alert("Successo", "Dati caricati nel Relay Locale!");
-            } else {
-                Alert.alert("Errore", "Impossibile contattare il Relay.");
-            }
-        } catch (e) {
-            console.error(e);
-            Alert.alert("Errore", "Connessione al Relay fallita.");
-        } finally {
-            setIsSyncing(false);
+
+    const handleMessage = (msg: P2PMessage) => {
+        if (msg.type === 'PING') {
+            setStatus('✅ Peer connesso e attivo!');
+        }
+        if (msg.type === 'SYNC_DATA') {
+            setStatus('📦 Dati ricevuti dal peer!');
         }
     };
-    const handleBarcodeScanned = async ({ type, data }: { type: string, data: string }) => {
+
+    const handleConnected = (ip: string) => {
+        setIsConnected(true);
+        setStatus(`✅ Connesso al peer: ${ip}`);
+        console.log(`Connesso al peer: ${ip}`);
+    };
+
+    const handleError = (err: string) => {
+        setStatus(`❌ Errore: ${err}`);
+        setIsConnected(false);
+    };
+
+    // Gestisce la scansione del QR Code
+    const handleBarCodeScanned = ({ data }: { data: string }) => {
+        if (scanned) return;
         setScanned(true);
-        setIsSyncing(true);
-        try {
-            // "data" contiene l'IP letto dal QR Code
-            const success = await p2pSync.clientSync(data);
-            if (success) {
-                console.log(`Connesso al peer: ${data}`); // Requisito fondamentale soddisfatto!
-                Alert.alert("Sincronizzazione completata", `Connesso al peer: ${data} e dati scaricati.`);
-            } else {
-                Alert.alert("Errore", "Impossibile scaricare i dati dal Relay.");
-            }
-        } catch (e) {
-            console.error(e);
-            Alert.alert("Errore", "Connessione fallita.");
-        } finally {
-            setIsSyncing(false);
-            setMode('IDLE'); // Torniamo alla home dopo il sync
-        }
+        setStatus(`QR letto: ${data} — connessione in corso...`);
+
+        // Il QR contiene solo l'IP dell'host
+        connectToPeer(data, 'client', handleMessage, handleConnected, handleError);
     };
-    if (mode === 'IDLE') {
+
+    // ─── SCHERMATA SELEZIONE MODALITÀ ───────────────────────────────────────
+    if (mode === 'select') {
         return (
             <SafeAreaView style={styles.container}>
-                <Text style={styles.title}>Sincronizzazione P2P</Text>
-                <Text style={styles.subtitle}>Scegli la modalità del dispositivo</Text>
-                <TouchableOpacity style={styles.buttonHost} onPress={() => setMode('HOST')}>
-                    <Text style={styles.buttonText}>Diventa Host (Invia Dati)</Text>
+                <Text style={styles.title}>🔁 Sync P2P</Text>
+                <Text style={styles.subtitle}>Scegli la tua modalità</Text>
+
+                <TouchableOpacity
+                    style={[styles.modeButton, styles.hostButton]}
+                    onPress={() => setMode('host')}
+                >
+                    <Text style={styles.modeIcon}>📡</Text>
+                    <Text style={styles.modeTitle}>Host</Text>
+                    <Text style={styles.modeDesc}>Genera un QR Code e attendi la connessione</Text>
                 </TouchableOpacity>
-                <TouchableOpacity style={styles.buttonClient} onPress={() => {
-                    setScanned(false);
-                    setMode('CLIENT');
-                }}>
-                    <Text style={styles.buttonText}>Diventa Client (Ricevi Dati)</Text>
+
+                <TouchableOpacity
+                    style={[styles.modeButton, styles.clientButton]}
+                    onPress={async () => {
+                        if (!permission?.granted) await requestPermission();
+                        setMode('client');
+                    }}
+                >
+                    <Text style={styles.modeIcon}>📷</Text>
+                    <Text style={styles.modeTitle}>Client</Text>
+                    <Text style={styles.modeDesc}>Scansiona il QR Code dell'Host</Text>
                 </TouchableOpacity>
             </SafeAreaView>
         );
     }
-    if (mode === 'HOST') {
+
+    // ─── SCHERMATA HOST ──────────────────────────────────────────────────────
+    if (mode === 'host') {
         return (
             <SafeAreaView style={styles.container}>
-                <Text style={styles.title}>Modalità Host</Text>
-
-                <Text style={styles.subtitle}>1. Inserisci l'IP locale del PC</Text>
-                <TextInput
-                    style={styles.input}
-                    value={hostIp}
-                    onChangeText={setHostIp}
-                    placeholder="Es. 192.168.1.100"
-                    keyboardType="numeric"
-                />
-                <Text style={styles.subtitle}>2. Clicca per caricare i dati</Text>
-                <TouchableOpacity style={styles.syncBtn} onPress={handleHostSync} disabled={isSyncing}>
-                    {isSyncing ? (
-                        <ActivityIndicator color="#fff" />
-                    ) : (
-                        <Text style={styles.buttonText}>Carica Dati sul Relay</Text>
-                    )}
+                <TouchableOpacity onPress={() => { setMode('select'); disconnectPeer(); }} style={styles.backBtn}>
+                    <Text style={styles.backText}>← Indietro</Text>
                 </TouchableOpacity>
-                <Text style={styles.subtitle}>3. Fai scansionare questo QR al Client</Text>
-                <View style={styles.qrContainer}>
-                    {/* Generiamo il QR con la stringa dell'IP */}
-                    <QRCode value={hostIp} size={200} />
-                </View>
-                <TouchableOpacity style={styles.backButton} onPress={() => setMode('IDLE')}>
-                    <Text style={styles.backButtonText}>Torna Indietro</Text>
-                </TouchableOpacity>
-            </SafeAreaView>
-        );
-    }
-    if (mode === 'CLIENT') {
-        if (hasPermission === null) return <View />;
-        if (hasPermission === false) return <Text>Nessun accesso alla fotocamera</Text>;
-        return (
-            <SafeAreaView style={styles.container}>
-                <Text style={styles.title}>Modalità Client</Text>
-                <Text style={styles.subtitle}>Inquadra il QR Code dell'Host</Text>
+                <Text style={styles.title}>📡 Modalità Host</Text>
+                <Text style={styles.ipText}>Il tuo IP: {localIp}</Text>
 
-                {isSyncing ? (
-                    <View style={styles.loadingContainer}>
-                        <ActivityIndicator size="large" color="#10B981" />
-                        <Text style={{ marginTop: 10 }}>Sincronizzazione in corso...</Text>
-                    </View>
-                ) : (
-                    <View style={styles.cameraContainer}>
-                        <CameraView
-                            style={styles.camera}
-                            facing="back"
-                            onBarcodeScanned={scanned ? undefined : handleBarcodeScanned}
+                {localIp !== '...' ? (
+                    <View style={styles.qrContainer}>
+                        <QRCode
+                            value={localIp}
+                            size={220}
+                            color="#FFFFFF"
+                            backgroundColor="#1A1A2E"
                         />
                     </View>
+                ) : (
+                    <ActivityIndicator color="#8B5CF6" size="large" style={{ marginTop: 40 }} />
                 )}
-                <TouchableOpacity style={styles.backButton} onPress={() => setMode('IDLE')}>
-                    <Text style={styles.backButtonText}>Annulla</Text>
-                </TouchableOpacity>
+
+                <Text style={styles.statusText}>{status}</Text>
+                {isConnected && <Text style={styles.connectedBadge}>🟢 Connesso</Text>}
             </SafeAreaView>
         );
     }
+
+    // ─── SCHERMATA CLIENT ────────────────────────────────────────────────────
+    if (mode === 'client') {
+        if (!permission?.granted) {
+            return (
+                <SafeAreaView style={styles.container}>
+                    <Text style={styles.subtitle}>Permesso fotocamera necessario.</Text>
+                    <TouchableOpacity style={styles.hostButton} onPress={requestPermission}>
+                        <Text style={styles.modeTitle}>Concedi permesso</Text>
+                    </TouchableOpacity>
+                </SafeAreaView>
+            );
+        }
+
+        return (
+            <SafeAreaView style={[styles.container, { padding: 0 }]}>
+                <TouchableOpacity onPress={() => { setMode('select'); setScanned(false); disconnectPeer(); }} style={styles.backBtn}>
+                    <Text style={styles.backText}>← Indietro</Text>
+                </TouchableOpacity>
+                <Text style={[styles.title, { marginTop: 0 }]}>📷 Scansiona il QR Host</Text>
+
+                <View style={styles.cameraContainer}>
+                    <CameraView
+                        style={StyleSheet.absoluteFillObject}
+                        onBarcodeScanned={scanned ? undefined : handleBarCodeScanned}
+                        barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
+                    />
+                </View>
+
+                <View style={styles.statusBar}>
+                    <Text style={styles.statusText}>{status}</Text>
+                    {isConnected && <Text style={styles.connectedBadge}>🟢 Connesso</Text>}
+                    {scanned && !isConnected && (
+                        <TouchableOpacity onPress={() => setScanned(false)} style={styles.retryBtn}>
+                            <Text style={styles.retryText}>Riprova scansione</Text>
+                        </TouchableOpacity>
+                    )}
+                </View>
+            </SafeAreaView>
+        );
+    }
+
     return null;
 };
 
 const styles = StyleSheet.create({
     container: {
         flex: 1,
-        backgroundColor: '#fff',
+        backgroundColor: '#1A1A2E',
         alignItems: 'center',
-        justifyContent: 'center',
-        padding: 20
+        padding: 24,
     },
     title: {
-        fontSize: 24,
-        fontWeight: 'bold',
-        marginBottom: 10,
-        color: '#333'
+        fontSize: 26,
+        fontWeight: '800',
+        color: '#FFFFFF',
+        marginTop: 20,
+        marginBottom: 8,
     },
     subtitle: {
-        fontSize: 16,
-        color: '#666',
-        marginBottom: 20,
-        textAlign: 'center'
+        fontSize: 15,
+        color: '#A0AEC0',
+        marginBottom: 36,
     },
-    buttonHost: {
-        backgroundColor: '#3B82F6',
-        padding: 15,
-        borderRadius: 10,
+    modeButton: {
         width: '100%',
+        borderRadius: 16,
+        padding: 24,
+        marginBottom: 16,
         alignItems: 'center',
-        marginBottom: 15,
     },
-    buttonClient: {
-        backgroundColor: '#10B981',
-        padding: 15,
-        borderRadius: 10,
-        width: '100%',
-        alignItems: 'center'
-    },
-    buttonText: {
-        color: '#fff',
-        fontWeight: 'bold',
-        fontSize: 16
-    },
-    input: {
-        width: '100%',
-        borderWidth: 1,
-        borderColor: '#ccc',
-        borderRadius: 8,
-        padding: 12,
-        marginBottom: 20,
-        fontSize: 16,
-        backgroundColor: '#f9f9f9'
-    },
-    syncBtn: {
+    hostButton: {
         backgroundColor: '#8B5CF6',
-        padding: 15,
-        borderRadius: 10,
-        width: '100%',
-        alignItems: 'center',
-        marginBlock: 20
+    },
+    clientButton: {
+        backgroundColor: '#10B981',
+    },
+    modeIcon: {
+        fontSize: 36,
+        marginBottom: 8,
+    },
+    modeTitle: {
+        fontSize: 20,
+        fontWeight: '700',
+        color: '#FFFFFF',
+        marginBottom: 4,
+    },
+    modeDesc: {
+        fontSize: 13,
+        color: 'rgba(255,255,255,0.75)',
+        textAlign: 'center',
+    },
+    ipText: {
+        fontSize: 14,
+        color: '#A0AEC0',
+        marginBottom: 24,
     },
     qrContainer: {
-        padding: 20,
-        backgroundColor: '#fff',
-        elevation: 5,
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.2,
-        borderRadius: 10,
-        marginBottom: 30
-    },
-    backButton: { marginTop: 20, padding: 10 },
-    backButtonText: { color: '#EF4444', fontWeight: 'bold', fontSize: 16 },
-    cameraContainer: {
-        width: 300,
-        height: 300,
-        overflow: 'hidden',
+        padding: 24,
+        backgroundColor: '#1A1A2E',
         borderRadius: 20,
-        marginBottom: 30
+        borderWidth: 2,
+        borderColor: '#8B5CF6',
+        marginBottom: 24,
     },
-    camera: {
-        flex: 1
+    statusBar: {
+        width: '100%',
+        backgroundColor: '#1A1A2E',
+        padding: 16,
+        alignItems: 'center',
     },
-    loadingContainer: {
-        height: 300,
-        justifyContent: 'center',
-        alignItems: 'center'
-    }
+    statusText: {
+        fontSize: 14,
+        color: '#A0AEC0',
+        textAlign: 'center',
+        marginTop: 8,
+    },
+    connectedBadge: {
+        color: '#10B981',
+        fontWeight: '700',
+        fontSize: 16,
+        marginTop: 8,
+    },
+    backBtn: {
+        alignSelf: 'flex-start',
+        marginBottom: 8,
+    },
+    backText: {
+        color: '#8B5CF6',
+        fontSize: 15,
+        fontWeight: '600',
+    },
+    cameraContainer: {
+        width: '100%',
+        flex: 1,
+        overflow: 'hidden',
+        borderRadius: 16,
+        marginBottom: 0,
+    },
+    retryBtn: {
+        marginTop: 12,
+        backgroundColor: '#8B5CF6',
+        paddingHorizontal: 20,
+        paddingVertical: 10,
+        borderRadius: 10,
+    },
+    retryText: {
+        color: '#fff',
+        fontWeight: '700',
+    },
 });
