@@ -29,12 +29,12 @@ def read_root():
 
 @app.post("/api/sync/classeviva")
 async def sync_classeviva(request: SyncRequest):
-    result = await scrape_classeviva(request.username, request.password)
+    result = scrape_classeviva(request.username, request.password)
     return result
 
 @app.get("/api/sync/classeviva")
 async def sync_classeviva_test():
-    result = await scrape_classeviva("test_user", "test_pass")
+    result = scrape_classeviva("test_user", "test_pass")
     return result
 
 @app.post("/api/execute")

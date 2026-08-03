@@ -1,85 +1,81 @@
 import subprocess
-import os
 import tempfile
+import os
+import logging
+
+logger = logging.getLogger(__name__)
+
+TIMEOUT_SECONDS = 5.0
 
 def execute_code(code: str, language: str) -> dict:
     """
-    Esegue il codice in una sandbox locale usando un file temporaneo.
-    Implementa un kill switch (timeout) di 5 secondi.
-    Restituisce un dizionario con output, errore e stato.
+    Esegue il codice ricevuto in una sandbox locale tramite subprocess.
+    Kill Switch: se lo script supera 5 secondi, viene killato e restituisce un errore di timeout.
+    Restituisce sempre un dict { "error": bool, "code": str, "output": str }.
     """
-    # Timeout rigoroso di 5 secondi
-    TIMEOUT_SECONDS = 5.0
-    
-    with tempfile.TemporaryDirectory() as temp_dir:
+    try:
+        # Determina il comando da usare in base al linguaggio
         if language == "python":
-            file_path = os.path.join(temp_dir, "script.py")
-            with open(file_path, "w", encoding="utf-8") as f:
-                f.write(code)
-            
-            command = ["python", file_path]
+            suffix = ".py"
+            command_prefix = ["python"]
         elif language == "cpp":
-            source_path = os.path.join(temp_dir, "main.cpp")
-            exec_path = os.path.join(temp_dir, "program.exe" if os.name == "nt" else "program")
-            
-            with open(source_path, "w", encoding="utf-8") as f:
-                f.write(code)
-            
-            # Compilazione C++
-            compile_cmd = ["g++", source_path, "-o", exec_path]
-            try:
-                compile_process = subprocess.run(compile_cmd, capture_output=True, text=True, timeout=TIMEOUT_SECONDS)
-                if compile_process.returncode != 0:
-                    return {
-                        "output": "",
-                        "error": f"Errore di compilazione:\n{compile_process.stderr}",
-                        "status": "error"
-                    }
-            except subprocess.TimeoutExpired:
-                 return {
-                    "output": "",
-                    "error": "Compilazione interrotta: Timeout di 5 secondi superato",
-                    "status": "timeout"
-                }
-            except Exception as e:
-                return {
-                    "output": "",
-                    "error": f"Impossibile compilare: {str(e)}\nAssicurati di avere g++ installato e aggiunto alle variabili d'ambiente (PATH).",
-                    "status": "error"
-                }
-            
-            command = [exec_path]
+            suffix = ".cpp"
+            # Per C++ servirebbe compilare prima — per ora restituiamo un messaggio esplicativo
+            return {
+                "error": True,
+                "code": "UNSUPPORTED_LANGUAGE",
+                "output": "Il supporto a C++ richiede un compilatore (g++) installato sul server. Funzionalità in arrivo."
+            }
         else:
             return {
-                "output": "",
-                "error": "Linguaggio non supportato",
-                "status": "error"
-            }
-            
-        # Esecuzione con Kill Switch
-        try:
-            process = subprocess.run(command, capture_output=True, text=True, timeout=TIMEOUT_SECONDS)
-            if process.returncode != 0:
-                return {
-                    "output": process.stdout,
-                    "error": process.stderr,
-                    "status": "error"
-                }
-            return {
-                "output": process.stdout,
-                "error": "",
-                "status": "success"
-            }
-        except subprocess.TimeoutExpired:
-            return {
-                "output": "",
-                "error": "Esecuzione interrotta: Timeout di 5 secondi superato",
-                "status": "timeout"
-            }
-        except Exception as e:
-            return {
-                "output": "",
-                "error": f"Errore di esecuzione: {str(e)}",
-                "status": "error"
+                "error": True,
+                "code": "UNSUPPORTED_LANGUAGE",
+                "output": f"Linguaggio '{language}' non supportato."
             }
 
+        # Scrive il codice in un file temporaneo
+        with tempfile.NamedTemporaryFile(
+            mode='w',
+            suffix=suffix,
+            delete=False,
+            encoding='utf-8'
+        ) as tmp_file:
+            tmp_file.write(code)
+            tmp_path = tmp_file.name
+
+        try:
+            # Esegue lo script con un timeout rigido di 5 secondi
+            result = subprocess.run(
+                command_prefix + [tmp_path],
+                capture_output=True,
+                text=True,
+                timeout=TIMEOUT_SECONDS
+            )
+
+            output = result.stdout if result.stdout else result.stderr
+            return {
+                "error": result.returncode != 0,
+                "code": "RUNTIME_ERROR" if result.returncode != 0 else "SUCCESS",
+                "output": output.strip() if output else "(nessun output)"
+            }
+
+        except subprocess.TimeoutExpired:
+            # Kill Switch: il processo viene killato dopo 5 secondi
+            logger.warning("[KILL SWITCH] Processo killato per timeout.")
+            return {
+                "error": True,
+                "code": "TIMEOUT",
+                "output": "Esecuzione interrotta: Timeout di 5 secondi superato."
+            }
+        finally:
+            # Pulizia del file temporaneo
+            if os.path.exists(tmp_path):
+                os.remove(tmp_path)
+
+    except Exception as e:
+        logger.error(f"[compiler] Errore imprevisto: {str(e)}")
+        return {
+            "error": True,
+            "code": "EXECUTION_ERROR",
+            "output": f"Errore interno del server: {str(e)}"
+        }
