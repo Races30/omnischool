@@ -58,3 +58,22 @@ async def relay_push(data: dict):
 async def relay_pull():
     return relay_data
 
+from fastapi import WebSocket, WebSocketDisconnect
+from typing import List
+
+# Lista delle connessioni WebSocket attive
+connected_clients: List[WebSocket] = []
+
+@app.websocket("/ws/relay")
+async def websocket_relay(websocket: WebSocket):
+    await websocket.accept()
+    connected_clients.append(websocket)
+    try:
+        while True:
+            data = await websocket.receive_text()
+            # fa da bridge: inoltra il messaggio a tutti gli altri client connessi
+            for client in connected_clients:
+                if client != websocket:
+                    await client.send_text(data)
+    except WebSocketDisconnect:
+        connected_clients.remove(websocket)
